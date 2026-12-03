@@ -116,7 +116,7 @@ function PaymentForm({
     parsePendingPayment(
       typeof window === "undefined"
         ? null
-        : localStorage.getItem(getStorageKey(invoice.id)),
+        :window.localStorage.getItem(getStorageKey(invoice.id)),
     ),
   );
 
@@ -140,7 +140,7 @@ function PaymentForm({
     useState<PendingPayment | null>(initialRequest);
 
   const finishPayment = useCallback(() => {
-    localStorage.removeItem(getStorageKey(invoice.id));
+    window.localStorage.removeItem(getStorageKey(invoice.id));
     setPendingRequest(null);
     setStatus("success");
     setMessage("Payment confirmed successfully.");
@@ -156,7 +156,7 @@ function PaymentForm({
         const receipt = await getOperationReceipt(request.requestKey);
 
         if (receipt.data.methodRoute !== PAYMENT_METHOD_ROUTE) {
-          localStorage.removeItem(getStorageKey(invoice.id));
+         window.localStorage.removeItem(getStorageKey(invoice.id));
           setPendingRequest(null);
           setStatus("error");
           setMessage("The saved request does not belong to this payment.");
@@ -203,7 +203,7 @@ function PaymentForm({
         if (cancelled) return;
 
         if (receipt.data.methodRoute !== PAYMENT_METHOD_ROUTE) {
-          localStorage.removeItem(getStorageKey(invoice.id));
+         window.localStorage.removeItem(getStorageKey(invoice.id));
           setPendingRequest(null);
           setStatus("error");
           setMessage("The saved request does not belong to this payment.");
@@ -267,7 +267,7 @@ function PaymentForm({
           return;
         }
 
-        localStorage.removeItem(getStorageKey(invoice.id));
+        window.localStorage.removeItem(getStorageKey(invoice.id));
         setPendingRequest(null);
         setStatus("error");
 
@@ -322,7 +322,7 @@ function PaymentForm({
       expectedInvoiceVersion: invoice.version,
     };
 
-    localStorage.setItem(
+    window.localStorage.setItem(
       getStorageKey(invoice.id),
       JSON.stringify(request),
     );
