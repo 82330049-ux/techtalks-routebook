@@ -6,8 +6,10 @@ import { DriverVisitsClient } from "./driver-visits-client";
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
+
 
 const visitsResponse = {
   success: true,
@@ -240,12 +242,16 @@ describe("driver invoice payments", () => {
     );
     expect(localStorage.getItem("routebook:pending-payment:55555555-5555-4555-8555-555555555555")).toBeNull();
   });
-
-  it("marks an invoice fully paid when the driver collects the exact balance", async () => {
+      it("marks an invoice fully paid when the driver collects the exact balance", async () => {
     let visitsRequestCount = 0;
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url === "/api/driver/stock") return Response.json(stockResponse);
+
+      if (url === "/api/driver/stock") {
+        return Response.json(stockResponse);
+      }
+
       if (url === "/api/driver/visits") {
         visitsRequestCount += 1;
         return Response.json(
@@ -254,21 +260,36 @@ describe("driver invoice payments", () => {
             : invoicedVisitsResponse("4000", "0", 2),
         );
       }
-      if (url === "/api/csrf") return Response.json({ token: "csrf-token" });
-      if (url.endsWith("/payments")) {
-        return Response.json({
-          success: true,
-          data: {
-            paymentId: "88888888-8888-4888-8888-888888888888",
-            amountCents: "4000",
-            invoiceVersion: 2,
-            totalPaidCents: "4000",
-            balanceCents: "0",
-          },
-        }, { status: 201 });
+
+      if (url === "/api/csrf") {
+        return Response.json({ token: "csrf-token" });
       }
+
+      if (url.endsWith("/payments")) {
+        expect(init?.method).toBe("POST");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          amountCents: "4000",
+          expectedInvoiceVersion: 1,
+        });
+
+        return Response.json(
+          {
+            success: true,
+            data: {
+              paymentId: "99999999-9999-4999-8999-999999999999",
+              amountCents: "4000",
+              invoiceVersion: 2,
+              totalPaidCents: "4000",
+              balanceCents: "0",
+            },
+          },
+          { status: 201 },
+        );
+      }
+
       throw new Error(`Unexpected request: ${url}`);
     });
+});
     vi.stubGlobal("fetch", fetcher);
     vi.stubGlobal("crypto", { randomUUID: () => "99999999-9999-4999-8999-999999999999" });
 
@@ -285,10 +306,18 @@ describe("driver invoice payments", () => {
   });
 
   it("rejects a payment above the balance before making a network request", async () => {
+    let visitsRequestCount = 0;
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/driver/stock") return Response.json(stockResponse);
-      if (url === "/api/driver/visits") return Response.json(invoicedVisitsResponse("0", "4000", 1));
+if (url === "/api/driver/visits") {
+  visitsRequestCount += 1;
+  return Response.json(
+    visitsRequestCount === 1
+      ? invoicedVisitsResponse("0", "4000", 1)
+      : invoicedVisitsResponse("4000", "0", 2),
+  );
+}
       if (url === "/api/csrf") return Response.json({ token: "csrf-token" });
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -300,7 +329,9 @@ describe("driver invoice payments", () => {
     fireEvent.change(screen.getByLabelText("Payment amount (USD)"), {
       target: { value: "40.01" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Record payment" }));
+
+    const form = screen.getByRole("button", { name: "Record payment" }).closest("form");
+    fireEvent.submit(form!);
 
     expect(await screen.findByText("Payment cannot exceed the outstanding balance.")).toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalledWith("/api/csrf", expect.anything());
